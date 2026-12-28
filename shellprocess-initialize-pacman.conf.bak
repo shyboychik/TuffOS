@@ -1,9 +1,0 @@
----
-dontChroot: false
-timeout: 300
-verbose: true
-
-script:
-  - "pacman-key --init"
-  - "pacman-key --populate archlinux"
-  - "install -d -o alpm -g alpm /var/cache/pacman/pkg"
