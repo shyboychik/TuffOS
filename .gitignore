@@ -1,0 +1,15 @@
+/work/
+/out/
+/tuffos-test.qcow2
+/tuffos-test-backup.qcow2
+
+/packages/calamares/.git/
+/packages/calamares/pkg/
+/packages/calamares/src/build/
+
+/Building
+/ERROR:
+/Using
+
+/packages/calamares/pkg/
+/packages/calamares/src/build/

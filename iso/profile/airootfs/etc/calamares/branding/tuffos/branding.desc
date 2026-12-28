@@ -1,0 +1,43 @@
+---
+componentName: tuffos
+
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+
+windowExpanding: normal
+windowSize: 900px,600px
+windowPlacement: center
+
+sidebar: widget
+navigation: widget
+
+strings:
+    productName: "TuffOS"
+    shortProductName: "TuffOS"
+    version: "1.0.0"
+    shortVersion: "1.0.0"
+    versionedName: "TuffOS 1.0.0"
+    shortVersionedName: "TuffOS 1.0.0"
+    bootloaderEntryName: "TuffOS"
+    productUrl: ""
+    supportUrl: ""
+    knownIssuesUrl: ""
+    releaseNotesUrl: ""
+    donateUrl: ""
+
+images:
+    productIcon: "tuffos.png"
+    productLogo: "tuffos.png"
+    productWelcome: "tuffos.png"
+
+style:
+    SidebarBackground: "#211a16"
+    SidebarText: "#e8ded5"
+    SidebarTextCurrent: "#ffffff"
+    SidebarBackgroundCurrent: "#754c32"
+
+slideshow: "show.qml"
+slideshowAPI: 2
+
+uploadServer:
+    type: "none"

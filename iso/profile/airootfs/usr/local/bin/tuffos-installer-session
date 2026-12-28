@@ -1,0 +1,31 @@
+#!/bin/bash
+
+LOG="/tmp/tuffos-installer.log"
+
+exec > >(tee -a "$LOG" | sudo tee /dev/ttyS0 >/dev/null) 2>&1
+
+echo "===== TUFFOS INSTALLER ====="
+echo "Date: $(date)"
+
+echo "===== CALAMARES ====="
+sudo -E env QT_QPA_PLATFORM=wayland /usr/bin/calamares -D6
+echo "Calamares exit code: $?"
+
+echo "===== CALAMARES LOGS ====="
+for f in /root/.cache/calamares/session.log /home/liveuser/.cache/calamares/session.log; do
+    if [ -f "$f" ]; then
+        echo "===== $f ====="
+        tail -n 250 "$f"
+    fi
+done
+
+echo "===== PACMAN LOG ====="
+tail -n 150 /var/log/pacman.log
+
+echo "===== SEARCHING ALL INSTALLER LOGS ====="
+find /var/log /tmp /root/.cache /home /var/tmp -type f \( -iname '*calamares*' -o -name 'pacman.log' \) -print -exec tail -n 250 {} \; 2>/dev/null
+
+echo "===== JOURNAL ====="
+journalctl -b --no-pager 2>/dev/null | grep -iE 'calamares|pacman|package' | tail -n 250
+
+systemctl poweroff

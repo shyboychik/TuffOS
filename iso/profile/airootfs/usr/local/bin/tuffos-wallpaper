@@ -1,0 +1,3 @@
+#!/bin/bash
+sleep 5
+/usr/bin/plasma-apply-wallpaperimage --fill-mode stretch /usr/share/backgrounds/tuffos/wallpaper.png

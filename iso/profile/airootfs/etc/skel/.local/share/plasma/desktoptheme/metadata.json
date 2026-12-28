@@ -1,0 +1,12 @@
+{
+	"KPlugin": {
+		"Name": "TuffOS",
+		"Description": "TuffOS Plasma Desktop Theme",
+		"Id": "TuffOS",
+		"Version": "1.0",
+		"Category": "Plasma Theme",
+		"EnabledByDefault": true,
+		"License": "GPL"
+	},
+	"X-Plasma-API": "5.0"
+}

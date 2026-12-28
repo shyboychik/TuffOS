@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=TuffOS Installer
+Comment=Install TuffOS
+Exec=/usr/bin/cage -- /usr/local/bin/tuffos-installer-session
+Type=Application
+DesktopNames=TuffOS
