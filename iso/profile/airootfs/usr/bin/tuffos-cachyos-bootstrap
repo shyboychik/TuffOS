@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+readonly BOOTSTRAP_DIR="/usr/share/tuffos/bootstrap"
+readonly MIRRORLIST="/etc/pacman.d/cachyos-v3-mirrorlist"
+readonly PACMAN_CONF="/etc/pacman.conf"
+
+readonly KEYRING="$BOOTSTRAP_DIR/cachyos-keyring-20240331-1-any.pkg.tar.zst"
+readonly MIRROR_PACKAGE="$BOOTSTRAP_DIR/cachyos-v3-mirrorlist-27-1-any.pkg.tar.zst"
+
+if [[ $EUID -ne 0 ]]; then
+    echo "Error: run as root."
+    exit 1
+fi
+
+for file in "$KEYRING" "$KEYRING.sig" "$MIRROR_PACKAGE" "$MIRROR_PACKAGE.sig"; do
+    if [[ ! -s "$file" ]]; then
+        echo "Error: missing bootstrap file: $file"
+        exit 1
+    fi
+done
+
+WORKDIR="$(mktemp -d /var/tmp/tuffos-bootstrap.XXXXXX)"
+BACKUP="$WORKDIR/cachyos-v3-mirrorlist"
+RESTORE_MIRRORLIST=false
+
+cleanup() {
+    local status=$?
+
+    if [[ "$RESTORE_MIRRORLIST" == true && -f "$BACKUP" ]]; then
+        install -D -m 644 "$BACKUP" "$MIRRORLIST" || status=1
+    fi
+
+    rm -rf "$WORKDIR"
+    exit "$status"
+}
+trap cleanup EXIT
+
+echo "==> Initializing Pacman keyring..."
+pacman-key --init
+pacman-key --populate archlinux
+pacman-key --populate cachyos
+
+echo "==> Verifying bootstrap package signatures..."
+pacman-key --verify "$KEYRING.sig" "$KEYRING"
+pacman-key --verify "$MIRROR_PACKAGE.sig" "$MIRROR_PACKAGE"
+
+if [[ -f "$MIRRORLIST" ]]; then
+    cp -a "$MIRRORLIST" "$BACKUP"
+    RESTORE_MIRRORLIST=true
+fi
+
+echo "==> Installing CachyOS bootstrap packages..."
+pacman -U --noconfirm \
+    --overwrite 'usr/share/pacman/keyrings/*' \
+    --overwrite 'etc/pacman.d/cachyos-v3-mirrorlist' \
+    "$KEYRING" "$MIRROR_PACKAGE"
+
+if [[ "$RESTORE_MIRRORLIST" == true ]]; then
+    install -D -m 644 "$BACKUP" "$MIRRORLIST"
+fi
+RESTORE_MIRRORLIST=false
+
+rm -f "${MIRRORLIST}.pacnew"
+
+if ! grep -q '^\[cachyos-v3\]' "$PACMAN_CONF"; then
+    sed -i '/^\[core\]/i [cachyos-v3]\nInclude = /etc/pacman.d/cachyos-v3-mirrorlist\n\n[cachyos-core-v3]\nInclude = /etc/pacman.d/cachyos-v3-mirrorlist\n\n[cachyos-extra-v3]\nInclude = /etc/pacman.d/cachyos-v3-mirrorlist\n' "$PACMAN_CONF"
+fi
+
+sed -i "s/^Architecture = .*/Architecture = x86_64 x86_64_v3/" "$PACMAN_CONF"
+echo "==> Bootstrap completed."
+pacman -Q cachyos-keyring cachyos-v3-mirrorlist

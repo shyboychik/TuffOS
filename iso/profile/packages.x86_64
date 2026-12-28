@@ -155,5 +155,3 @@ spice-vdagent
 
 # Installer
 calamares
-grub
-efibootmgr

@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+CHECK_ONLY=false
+
+if [[ "${1:-}" == "--check" ]]; then
+    CHECK_ONLY=true
+elif [[ $# -ne 0 ]]; then
+    echo "Usage: tuffos-cachyos-update [--check]"
+    exit 2
+fi
+
+readonly PACKAGES=(
+    cachyos-keyring
+    cachyos-v3-mirrorlist
+)
+
+if [[ $EUID -ne 0 ]]; then
+    echo "Error: run this command as root."
+    exit 1
+fi
+
+for cmd in pacman pacman-key vercmp flock mktemp find; do
+    if ! command -v "$cmd" >/dev/null 2>&1; then
+        echo "Error: required command not found: $cmd"
+        exit 1
+    fi
+done
+
+install -d -m 755 /run/lock
+exec 9>/run/lock/tuffos-cachyos-update.lock
+
+if ! flock -n 9; then
+    echo "Another TuffOS CachyOS update is running."
+    exit 1
+fi
+
+WORKDIR="$(mktemp -d /var/tmp/tuffos-cachyos-update.XXXXXX)"
+trap 'rm -rf "$WORKDIR"' EXIT
+
+mkdir -p "$WORKDIR/db" "$WORKDIR/cache"
+
+CONFIG="$WORKDIR/pacman.conf"
+
+cat > "$CONFIG" <<PACMAN
+[options]
+Architecture = auto
+DBPath = $WORKDIR/db/
+CacheDir = $WORKDIR/cache/
+LogFile = $WORKDIR/pacman.log
+GPGDir = /etc/pacman.d/gnupg
+SigLevel = Required DatabaseOptional
+LocalFileSigLevel = Required
+
+[cachyos]
+Server = https://mirror.cachyos.org/repo/\$arch/\$repo
+PACMAN
+
+echo "==> Synchronizing isolated CachyOS repository..."
+pacman --config "$CONFIG" -Sy --noconfirm
+
+UPDATES=()
+
+for package in "${PACKAGES[@]}"; do
+    installed_version="$(pacman -Q "$package" | awk '{print $2}')"
+
+    latest_version="$(
+        pacman --config "$CONFIG" -Si "$package" |
+            awk '/^[[:space:]]*Version[[:space:]]*:/ {
+                sub(/^[^:]*:[[:space:]]*/, "")
+                print
+                found = 1
+            }
+            END {
+                if (!found) exit 1
+            }'
+    )"
+
+    if [[ -z "$installed_version" || -z "$latest_version" ]]; then
+        echo "Error: could not determine version for $package."
+        exit 1
+    fi
+
+    comparison="$(vercmp "$latest_version" "$installed_version")"
+
+    echo "==> $package: installed=$installed_version available=$latest_version"
+
+    if (( comparison > 0 )); then
+        UPDATES+=("$package")
+    else
+        echo "    Already up to date."
+    fi
+done
+
+if [[ ${#UPDATES[@]} -eq 0 ]]; then
+    echo "==> No CachyOS updates available."
+    exit 0
+fi
+
+if [[ "$CHECK_ONLY" == true ]]; then
+    echo "==> Check-only mode: no packages will be downloaded or installed."
+    exit 0
+fi
+
+echo "==> Downloading selected updates..."
+pacman --config "$CONFIG" -Sw --noconfirm "${UPDATES[@]}"
+
+ARCHIVES=()
+
+for package in "${UPDATES[@]}"; do
+    mapfile -t FOUND < <(
+        find "$WORKDIR/cache" -maxdepth 1 -type f \
+            -name "${package}-*.pkg.tar.*" \
+            ! -name '*.sig'
+    )
+
+    if [[ ${#FOUND[@]} -ne 1 ]]; then
+        echo "Error: expected one archive for $package, found ${#FOUND[@]}."
+        exit 1
+    fi
+
+    archive="${FOUND[0]}"
+
+    if [[ ! -s "$archive.sig" ]]; then
+        echo "Error: signature missing for $package."
+        exit 1
+    fi
+
+    echo "==> Verifying signature: $package"
+    pacman-key --verify "$archive.sig" "$archive"
+
+    ARCHIVES+=("$archive")
+done
+
+echo "==> Installing selected updates..."
+pacman -U --needed --noconfirm "${ARCHIVES[@]}"
+
+echo "==> Installed package versions:"
+pacman -Q "${PACKAGES[@]}"
+
+echo "==> TuffOS CachyOS update completed."
