@@ -13,3 +13,9 @@
 
 /packages/calamares/pkg/
 /packages/calamares/src/build/
+
+work/
+
+out/
+
+out-test*/
