@@ -130,7 +130,6 @@ zsh
 # TuffOS desktop
 plasma-desktop
 plasma-workspace
-cage
 kdialog
 qt6-wayland
 plasma-nm

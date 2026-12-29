@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Install TuffOS
+Exec=/usr/local/bin/tuffos-install
+Icon=system-software-install
+Categories=System;
