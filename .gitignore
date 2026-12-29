@@ -2,6 +2,7 @@
 /out/
 /tuffos-test.qcow2
 /tuffos-test-backup.qcow2
+/vm-test/
 
 /packages/calamares/.git/
 /packages/calamares/pkg/

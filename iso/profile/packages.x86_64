@@ -38,6 +38,7 @@ grml-zsh-config
 grub
 hdparm
 hyperv
+hyfetch
 intel-ucode
 irssi
 iw
