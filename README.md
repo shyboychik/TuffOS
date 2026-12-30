@@ -70,3 +70,16 @@ iso/profile/
 
 - The local `tuffos-local` repository in `pacman.conf` uses placeholder `@TUFFOS_REPO_DIR@`, which `build.sh` substitutes before running `mkarchiso`.
 - Building and running `mkarchiso` is performed only manually by the user (see CLAUDE.md).
+
+## License and Copyright
+
+Copyright (C) 2026 shyboy
+
+TuffOS is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+See the [LICENSE](LICENSE) file for the full license text.
+
+Project repository: https://github.com/shyboychik/TuffOS
