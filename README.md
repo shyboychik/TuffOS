@@ -1,72 +1,72 @@
 # TuffOS
 
-Дистрибутив Linux на базе Arch Linux / CachyOS с графическим установщиком.
+Linux distribution based on Arch Linux / CachyOS with a graphical installer.
 
-## Состав проекта
+## Project structure
 
-- `iso/profile/` — профиль Archiso (airootfs, списки пакетов, загрузчики, pacman.conf)
-- `packages/` — кастомный пакет `calamares` и локальный репозиторий `tuffos-local`
-- `branding/` — оформление установщика и системы
-- `build.sh` — скрипт сборки ISO
+- `iso/profile/` — Archiso profile (airootfs, package lists, bootloaders, pacman.conf)
+- `packages/` — custom `calamares` package and local `tuffos-local` repository
+- `branding/` — installer and system branding
+- `build.sh` — ISO build script
 
-## Технологии
+## Technologies
 
-- Archiso (mkarchiso) — сборка Live-ISO
-- Calamares 3.4.2-2 — графический установщик
-- KDE Plasma — рабочее окружение Live-сессии
+- Archiso (mkarchiso) — Live-ISO build
+- Calamares 3.4.2-2 — graphical installer
+- KDE Plasma — Live session desktop environment
 - systemd, SDDM, NetworkManager
-- pacman, CachyOS репозитории (v3 архитектура)
+- pacman, CachyOS repositories (v3 architecture)
 
-## Зависимости для сборки
+## Build dependencies
 
-- `archiso` (предоставляет `mkarchiso`)
+- `archiso` (provides `mkarchiso`)
 - `pacman`
-- Права root для запуска `mkarchiso` (использует chroot)
+- Root privileges to run `mkarchiso` (uses chroot)
 
-## Сборка ISO
+## Building ISO
 
 ```bash
 ./build.sh
 ```
 
-Скрипт:
-1. Определяет корень проекта по своему расположению
-2. Подставляет путь к `packages/repo` во временный `pacman.conf` (плейсхолдер `@TUFFOS_REPO_DIR@` в `iso/profile/pacman.conf`)
-3. Запускает `mkarchiso -w <work> -o <out> -C <pacman.conf> iso/profile`
+The script:
+1. Determines the project root from its own location
+2. Substitutes the `packages/repo` path into a temporary `pacman.conf` (placeholder `@TUFFOS_REPO_DIR@` in `iso/profile/pacman.conf`)
+3. Runs `mkarchiso -w <work> -o <out> -C <pacman.conf> iso/profile`
 
-Рабочий и выходной каталоги настраиваются через переменные окружения `TUFFOS_WORK_DIR` и `TUFFOS_OUT_DIR` (по умолчанию `./work` и `./out`).
+Working and output directories are configured via environment variables `TUFFOS_WORK_DIR` and `TUFFOS_OUT_DIR` (defaults `./work` and `./out`).
 
-## Проверка в QEMU (UEFI)
+## QEMU (UEFI) verification
 
-Проверено пользователем вручную: `build.sh` собирает ISO, установка в QEMU с UEFI проходит, `liveuser` удаляется, `sudo` и `pacman` работают.
+Verified manually by the user: `build.sh` builds the ISO, installation in QEMU with UEFI succeeds, `liveuser` is removed, `sudo` and `pacman` work.
 
-## Структура
+## Structure
 
 ```
 iso/profile/
-  pacman.conf         — конфигурация пакетов для сборки (с плейсхолдером репозитория)
-  profiledef.sh       — параметры профиля Archiso
-  packages.x86_64     — список пакетов Live-ISO
-  airootfs/           — файловая система Live-сессии
-  syslinux/           — загрузчик BIOS
-  efiboot/            — загрузчик UEFI (systemd-boot)
+  pacman.conf         — package configuration for build (with repository placeholder)
+  profiledef.sh       — Archiso profile parameters
+  packages.x86_64     — Live-ISO package list
+  airootfs/           — Live session filesystem
+  syslinux/           — BIOS bootloader
+  efiboot/            — UEFI bootloader (systemd-boot)
 ```
 
-## Возможности после установки
+## Post-installation features
 
-- **CachyOS Hardware Detection (`chwd`)** — пакет устанавливается в целевую систему в ходе установки Calamares. Обнаружение и установка драйверов оборудования выполняются пользователем вручную командой:
+- **CachyOS Hardware Detection (`chwd`)** — the package is installed into the target system during Calamares installation. Hardware detection and driver installation are performed manually by the user with the command:
 
   ```bash
   tuffos-hardware
   ```
 
-  или пунктом «Настройка драйверов оборудования» в меню KDE (Категория: Система / Параметры системы / Аппаратные настройки). Скрипт требует прав администратора (повышение через polkit/pkexec с отдельной политикой `io.tuffos.hardware`, требуется аутентификация администратора), ведёт лог в `/var/log/tuffos/chwd.log` и возвращает настоящий exit-код `chwd`.
+  or via the menu item "Hardware Driver Configuration" in KDE (Category: System / System Settings / Hardware Configuration). The script requires administrator privileges (elevation via polkit/pkexec with a separate policy `io.tuffos.hardware`, administrator authentication required), logs to `/var/log/tuffos/chwd.log`, and returns the real exit code of `chwd`.
 
-- Автоматический запуск `chwd -a` во время установки Calamares **отключен** (безопасное решение: нет риска прерывания установки из-за сбоя DKMS-сборки, отсутствия интернета или конфликта с Nouveau).
+- Automatic `chwd -a` startup during Calamares installation is **disabled** (safe solution: no risk of installation interruption due to DKMS build failure, no internet, or Nouveau conflict).
 
-- Secure Boot и подписание NVIDIA-модулей ядра требуют отдельной настройки (sbctl / MOK) — `chwd` этим не занимается.
+- Secure Boot and NVIDIA kernel module signing require separate configuration (sbctl / MOK) — `chwd` does not handle this.
 
-## Ограничения
+## Limitations
 
-- Локальный репозиторий `tuffos-local` в `pacman.conf` использует плейсхолдер `@TUFFOS_REPO_DIR@`, который подставляется `build.sh` перед запуском `mkarchiso`.
-- Сборку и запуск `mkarchiso` выполняет только пользователь вручную (см. CLAUDE.md).
+- The local `tuffos-local` repository in `pacman.conf` uses placeholder `@TUFFOS_REPO_DIR@`, which `build.sh` substitutes before running `mkarchiso`.
+- Building and running `mkarchiso` is performed only manually by the user (see CLAUDE.md).

@@ -1,13 +1,13 @@
 #!/bin/bash
 #
-# tuffos-hardware — безопасное обнаружение и установка драйверов оборудования
-# через CachyOS Hardware Detection (chwd).
+# tuffos-hardware — safe hardware detection and driver installation
+# through CachyOS Hardware Detection (chwd).
 #
-# Запуск: tuffos-hardware   (повышение привилегий через polkit/pkexec)
-# Лог:      /var/log/tuffos/chwd.log
+# Run: tuffos-hardware   (privilege escalation via polkit/pkexec)
+# Log:     /var/log/tuffos/chwd.log
 #
-# Не запускается автоматически во время установки Calamares.
-# Пользователь вызывает вручную после установки системы.
+# Not run automatically during Calamares installation.
+# User invokes it manually after system installation.
 
 set -u
 
@@ -16,7 +16,7 @@ LOG_DIR="/var/log/tuffos"
 LOG_FILE="$LOG_DIR/chwd.log"
 
 # ---------------------------------------------------------------------------
-# Вспомогательные функции
+# Helper functions
 # ---------------------------------------------------------------------------
 
 log() {
@@ -24,42 +24,42 @@ log() {
     local ts
     ts="$(date '+%Y-%m-%d %H:%M:%S')"
     if ! printf '[%s] %s\n' "$ts" "$msg" | tee -a "$LOG_FILE" >/dev/null 2>&1; then
-        echo "Предупреждение: не удалось записать лог в $LOG_FILE" >&2
+        echo "Warning: failed to write log to $LOG_FILE" >&2
         printf '[%s] %s\n' "$ts" "$msg"
     fi
 }
 
 die() {
-    log "ОШИБКА: $*"
-    echo "ОШИБКА: $*" >&2
+    log "ERROR: $*"
+    echo "ERROR: $*" >&2
     exit 1
 }
 
 ensure_log_dir() {
     if [ ! -d "$LOG_DIR" ]; then
         if ! mkdir -p "$LOG_DIR" 2>/dev/null; then
-            echo "Предупреждение: не удалось создать каталог логов $LOG_DIR. Логирование будет ограничено." >&2
+            echo "Warning: failed to create log directory $LOG_DIR. Logging will be limited." >&2
         fi
     fi
 }
 
 # ---------------------------------------------------------------------------
-# Проверка наличия chwd
+# Check chwd availability
 # ---------------------------------------------------------------------------
 
 check_chwd() {
     if [ ! -x "$CHWD_BIN" ] && ! command -v chwd >/dev/null 2>&1; then
-        echo "chwd не найден в системе."
-        echo "Установите пакет chwd, например: pacman -S chwd"
+        echo "chwd not found on the system."
+        echo "Install the chwd package, for example: pacman -S chwd"
         exit 1
     fi
 }
 
 # ---------------------------------------------------------------------------
-# Повышение привилегий (если не root)
-# Используем pkexec (polkit, уже установлен в TuffOS). Не полагаемся на sudo.
-# Если pkexec недоступен — просим пользователя запустить скрипт от root.
-# Циклического повышения нет: при повторном запуске как root escalation пропускается.
+# Privilege escalation (if not root)
+# We use pkexec (polkit, already installed in TuffOS). We do not rely on sudo.
+# If pkexec is unavailable — ask the user to run the script as root.
+# No cyclic escalation: on a repeated run as root escalation is skipped.
 # ---------------------------------------------------------------------------
 
 escalate_if_needed() {
@@ -67,34 +67,34 @@ escalate_if_needed() {
         return 0
     fi
 
-    echo "Требуются права администратора для запуска chwd."
+    echo "Administrator rights are required to run chwd."
 
     if command -v pkexec >/dev/null 2>&1; then
-        echo "Повышение привилегий через polkit/pkexec..."
+        echo "Escalating privileges via polkit/pkexec..."
         exec pkexec /usr/local/bin/tuffos-hardware "$@"
     else
-        echo "pkexec не найден. Запустите скрипт от имени root: tuffos-hardware"
+        echo "pkexec not found. Run the script as root: tuffos-hardware"
         exit 1
     fi
 }
 
 # ---------------------------------------------------------------------------
-# Основной запуск chwd
+# Main chwd run
 # ---------------------------------------------------------------------------
 
 run_chwd() {
     ensure_log_dir
 
     log "=== tuffos-hardware started (chwd -a) ==="
-    log "Запуск: chwd -a"
+    log "Running: chwd -a"
 
-    echo "Запуск обнаружения оборудования и установки драйверов (chwd -a)..."
-    echo "Лог записывается в: $LOG_FILE"
+    echo "Starting hardware detection and driver installation (chwd -a)..."
+    echo "Log is written to: $LOG_FILE"
     echo ""
 
-    # Запускаем chwd, дублируем stdout+stderr в терминал и в лог.
-    # Сохраняем настоящий exit-код chwd через PIPESTATUS (код tee игнорируется).
-    # set -e не используется — ошибки обрабатываются вручную через exit-код.
+    # Run chwd, duplicating stdout+stderr to terminal and log.
+    # Preserve the real chwd exit code via PIPESTATUS (tee code is ignored).
+    # set -e is not used — errors are handled manually via exit code.
     chwd -a 2>&1 | tee -a "$LOG_FILE"
     CHWD_EXIT=${PIPESTATUS[0]}
 
@@ -102,18 +102,18 @@ run_chwd() {
 
     echo ""
     if [ "$CHWD_EXIT" -eq 0 ]; then
-        echo "Готово: драйверы оборудования настроены успешно."
-        echo "Подробный лог: $LOG_FILE"
+        echo "Done: hardware drivers configured successfully."
+        echo "Detailed log: $LOG_FILE"
     else
-        echo "Завершено с ошибкой (код $CHWD_EXIT)."
-        echo "Подробности см. в логе: $LOG_FILE"
+        echo "Completed with error (code $CHWD_EXIT)."
+        echo "Details in the log: $LOG_FILE"
     fi
 
     exit "$CHWD_EXIT"
 }
 
 # ---------------------------------------------------------------------------
-# Точка входа
+# Entry point
 # ---------------------------------------------------------------------------
 
 main() {

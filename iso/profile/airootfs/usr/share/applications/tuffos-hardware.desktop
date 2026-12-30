@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=TuffOS Hardware Detection
-GenericName=Настройка драйверов оборудования
-Comment=Обнаружение и установка драйверов через CachyOS Hardware Detection (chwd)
+GenericName=Hardware Driver Configuration
+Comment=Hardware detection and driver installation via CachyOS Hardware Detection (chwd)
 Exec=tuffos-hardware
 Icon=preferences-system-hardware
 Terminal=true

@@ -92,7 +92,7 @@ Rectangle {
 
                 Text {
                     anchors.centerIn: parent
-                    text: "Войти"
+                    text: "Login"
                     color: "#fff5eb"
                     font.pixelSize: 16
                     font.bold: true
@@ -124,15 +124,15 @@ Rectangle {
                 running: true
                 repeat: true
                 onTriggered: clock.text =
-                Qt.formatDateTime(new Date(), "dd.MM.yyyy  HH:mm:ss")
+                Qt.locale().formatDateTime(new Date())
             }
 
             Component.onCompleted: text =
-            Qt.formatDateTime(new Date(), "dd.MM.yyyy  HH:mm:ss")
+            Qt.locale().formatDateTime(new Date())
         }
 
         Text {
-            text: "Выключить"
+            text: "Power Off"
             color: "#e8ded5"
             font.pixelSize: 16
 
@@ -143,7 +143,7 @@ Rectangle {
         }
 
         Text {
-            text: "Перезагрузить"
+            text: "Restart"
             color: "#e8ded5"
             font.pixelSize: 16
 

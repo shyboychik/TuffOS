@@ -5,7 +5,7 @@ iso_name="tuffos"
 iso_label="TUFFOS_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
 iso_publisher="TuffOS"
 iso_application="TuffOS Live Environment"
-iso_version="1.0.0"
+iso_version="1.1.0"
 install_dir="tuffos"
 bootmodes=('bios.syslinux'
            'uefi.systemd-boot')
