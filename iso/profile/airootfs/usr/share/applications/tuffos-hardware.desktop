@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=TuffOS Hardware Detection
+GenericName=Настройка драйверов оборудования
+Comment=Обнаружение и установка драйверов через CachyOS Hardware Detection (chwd)
+Exec=tuffos-hardware
+Icon=preferences-system-hardware
+Terminal=true
+Type=Application
+Categories=System;
+Keywords=driver;hardware;chwd;nvidia;amd;intel;

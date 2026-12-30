@@ -143,6 +143,10 @@ dolphin
 konsole
 kate
 firefox
+discover
+flatpak
+xdg-desktop-portal
+xdg-desktop-portal-kde
 
 # Audio
 pipewire

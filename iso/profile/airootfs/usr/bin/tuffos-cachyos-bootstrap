@@ -2,18 +2,22 @@
 set -Eeuo pipefail
 
 readonly BOOTSTRAP_DIR="/usr/share/tuffos/bootstrap"
-readonly MIRRORLIST="/etc/pacman.d/cachyos-v3-mirrorlist"
+readonly MIRRORLIST_V3="/etc/pacman.d/cachyos-v3-mirrorlist"
+readonly MIRRORLIST="/etc/pacman.d/cachyos-mirrorlist"
 readonly PACMAN_CONF="/etc/pacman.conf"
+readonly MASTER_KEY="$BOOTSTRAP_DIR/cachyos-master-key.asc"
 
 readonly KEYRING="$BOOTSTRAP_DIR/cachyos-keyring-20240331-1-any.pkg.tar.zst"
 readonly MIRROR_PACKAGE="$BOOTSTRAP_DIR/cachyos-v3-mirrorlist-27-1-any.pkg.tar.zst"
+
+readonly CACHYOS_FPR="882DCFE48E2051D48E2562ABF3B607488DB35A47"
 
 if [[ $EUID -ne 0 ]]; then
     echo "Error: run as root."
     exit 1
 fi
 
-for file in "$KEYRING" "$KEYRING.sig" "$MIRROR_PACKAGE" "$MIRROR_PACKAGE.sig"; do
+for file in "$KEYRING" "$KEYRING.sig" "$MIRROR_PACKAGE" "$MIRROR_PACKAGE.sig" "$MASTER_KEY"; do
     if [[ ! -s "$file" ]]; then
         echo "Error: missing bootstrap file: $file"
         exit 1
@@ -21,14 +25,14 @@ for file in "$KEYRING" "$KEYRING.sig" "$MIRROR_PACKAGE" "$MIRROR_PACKAGE.sig"; d
 done
 
 WORKDIR="$(mktemp -d /var/tmp/tuffos-bootstrap.XXXXXX)"
-BACKUP="$WORKDIR/cachyos-v3-mirrorlist"
-RESTORE_MIRRORLIST=false
+BACKUP_V3="$WORKDIR/cachyos-v3-mirrorlist"
+RESTORE_MIRRORLIST_V3=false
 
 cleanup() {
     local status=$?
 
-    if [[ "$RESTORE_MIRRORLIST" == true && -f "$BACKUP" ]]; then
-        install -D -m 644 "$BACKUP" "$MIRRORLIST" || status=1
+    if [[ "$RESTORE_MIRRORLIST_V3" == true && -f "$BACKUP_V3" ]]; then
+        install -D -m 644 "$BACKUP_V3" "$MIRRORLIST_V3" || status=1
     fi
 
     rm -rf "$WORKDIR"
@@ -39,16 +43,24 @@ trap cleanup EXIT
 echo "==> Initializing Pacman keyring..."
 pacman-key --init
 pacman-key --populate archlinux
-pacman-key --populate cachyos
+
+echo "==> Adding CachyOS master key..."
+pacman-key --add "$MASTER_KEY"
+
+echo "==> Verifying CachyOS key fingerprint..."
+GPGDIR="$(pacman-conf --config "$PACMAN_CONF" GPGDir 2>/dev/null || echo '/etc/pacman.d/gnupg')"
+FINGERPRINT=$(gpg --homedir "$GPGDIR" --with-colons --fingerprint --list-keys "$CACHYOS_FPR" 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')
+if [[ "$FINGERPRINT" != "$CACHYOS_FPR" ]]; then
+    echo "Error: CachyOS key fingerprint mismatch. Expected $CACHYOS_FPR, got ${FINGERPRINT:-<none>}"
+    exit 1
+fi
+
+echo "==> Signing CachyOS key locally..."
+pacman-key --lsign-key "$CACHYOS_FPR"
 
 echo "==> Verifying bootstrap package signatures..."
 pacman-key --verify "$KEYRING.sig" "$KEYRING"
 pacman-key --verify "$MIRROR_PACKAGE.sig" "$MIRROR_PACKAGE"
-
-if [[ -f "$MIRRORLIST" ]]; then
-    cp -a "$MIRRORLIST" "$BACKUP"
-    RESTORE_MIRRORLIST=true
-fi
 
 echo "==> Installing CachyOS bootstrap packages..."
 pacman -U --noconfirm \
@@ -56,17 +68,106 @@ pacman -U --noconfirm \
     --overwrite 'etc/pacman.d/cachyos-v3-mirrorlist' \
     "$KEYRING" "$MIRROR_PACKAGE"
 
-if [[ "$RESTORE_MIRRORLIST" == true ]]; then
-    install -D -m 644 "$BACKUP" "$MIRRORLIST"
-fi
-RESTORE_MIRRORLIST=false
-
-rm -f "${MIRRORLIST}.pacnew"
-
-if ! grep -q '^\[cachyos-v3\]' "$PACMAN_CONF"; then
-    sed -i '/^\[core\]/i [cachyos-v3]\nInclude = /etc/pacman.d/cachyos-v3-mirrorlist\n\n[cachyos-core-v3]\nInclude = /etc/pacman.d/cachyos-v3-mirrorlist\n\n[cachyos-extra-v3]\nInclude = /etc/pacman.d/cachyos-v3-mirrorlist\n' "$PACMAN_CONF"
+# CPU v3 detection
+ENABLE_V3=false
+if [[ -x /lib/ld-linux-x86-64.so.2 ]]; then
+    if /lib/ld-linux-x86-64.so.2 --help 2>/dev/null | grep -q 'x86-64-v3 (supported, searched)'; then
+        ENABLE_V3=true
+    fi
 fi
 
-sed -i "s/^Architecture = .*/Architecture = x86_64 x86_64_v3/" "$PACMAN_CONF"
+# Атомарная нормализация pacman.conf
+normalize_pacman_conf() {
+    local conf="$PACMAN_CONF"
+    local conf_dir tmp owner mode
+    conf_dir="$(dirname "$conf")"
+    tmp="$(mktemp "$conf_dir/pacman.conf.XXXXXX")"
+    cp -a "$conf" "$tmp"
+
+    # 1. Полностью удаляем все CachyOS-секции (включая закомментированные)
+    # со всеми директивами (Include, SigLevel, Server, Usage и др.) и пустыми строками между ними
+    for section in cachyos-v3 cachyos-core-v3 cachyos-extra-v3 cachyos; do
+        awk -v section="$section" '
+        BEGIN { skip=0 }
+        {
+            if ($0 ~ "^#*\\[" section "\\]") { skip=1; next }
+            if (skip == 1 && $0 ~ /^\[/) { skip=0; print; next }
+            if (skip == 1) { next }
+            print
+        }
+        ' "$tmp" > "${tmp}.awk" && mv "${tmp}.awk" "$tmp"
+    done
+    sed -i '/cachyos-v3-mirrorlist/d' "$tmp" 2>/dev/null || true
+    sed -i '/cachyos-mirrorlist/d' "$tmp" 2>/dev/null || true
+
+    # 2. Architecture: явно установить в [options]
+    if grep -q '^#*Architecture' "$tmp"; then
+        sed -i "s/^#*Architecture = .*/Architecture = x86_64/" "$tmp"
+    else
+        sed -i '/^\[options\]/a Architecture = x86_64' "$tmp"
+    fi
+
+    # 3. v3-секции перед [core] только при поддержке v3
+    local v3_enabled="${1:?ENABLE_V3 argument is required}"
+    if [[ "$v3_enabled" == true ]]; then
+        sed -i '/^\[core\]/i [cachyos-v3]\nInclude = /etc/pacman.d/cachyos-v3-mirrorlist\n\n[cachyos-core-v3]\nInclude = /etc/pacman.d/cachyos-v3-mirrorlist\n\n[cachyos-extra-v3]\nInclude = /etc/pacman.d/cachyos-v3-mirrorlist\n' "$tmp"
+    fi
+
+    # 4. [cachyos] после ВСЕЙ multilib-секции (включая все Include, Server, Usage и др.)
+    if grep -q '^\[multilib\]' "$tmp"; then
+        awk '
+        /^\[multilib\]/ { in_ml=1; print; next }
+        in_ml == 1 && /^\[/ { in_ml=0; print "[cachyos]"; print "Include = /etc/pacman.d/cachyos-mirrorlist"; print ""; print; next }
+        in_ml == 1 { print; next }
+        { print }
+END { if (in_ml) { if ($0 != "") print ""; print "[cachyos]"; print "Include = /etc/pacman.d/cachyos-mirrorlist" } }
+        ' "$tmp" > "${tmp}.awk" && mv "${tmp}.awk" "$tmp"
+    elif grep -q '^\[tuffos-local\]' "$tmp"; then
+        sed -i '/^\[tuffos-local\]/i [cachyos]\nInclude = /etc/pacman.d/cachyos-mirrorlist\n' "$tmp"
+    else
+        echo -e "\n[cachyos]\nInclude = /etc/pacman.d/cachyos-mirrorlist" >> "$tmp"
+    fi
+
+    # 5. Финальное значение Architecture в зависимости от CPU
+    if [[ "$v3_enabled" == true ]]; then
+        sed -i "s/^Architecture = .*/Architecture = x86_64 x86_64_v3/" "$tmp"
+    else
+        sed -i "s/^Architecture = .*/Architecture = x86_64/" "$tmp"
+    fi
+
+    # 6. Сохраняем владельца, права и выполняем атомарную замену
+    owner="$(stat -c '%u:%g' "$conf")"
+    mode="$(stat -c '%a' "$conf")"
+    chown "$owner" "$tmp" 2>/dev/null || true
+    chmod "$mode" "$tmp" 2>/dev/null || true
+
+    if ! cmp -s "$conf" "$tmp"; then
+        mv "$tmp" "$conf"
+    else
+        rm -f "$tmp"
+    fi
+}
+
+normalize_pacman_conf "$ENABLE_V3"
+
+echo "==> Synchronizing package databases..."
+pacman -Sy
+
+echo "==> Checking native package availability..."
+MISSING=0
+for pkg in $(pacman -Qqn); do
+    if ! pacman -Si "$pkg" >/dev/null 2>&1; then
+        echo "Error: package '$pkg' not found in active repositories"
+        MISSING=1
+    fi
+done
+if [[ "$MISSING" -eq 1 ]]; then
+    echo "Error: some native packages are unavailable. Aborting installation."
+    exit 1
+fi
+
+echo "==> Migrating native packages to active architecture..."
+pacman -Qqn | pacman -S --noconfirm -
+
 echo "==> Bootstrap completed."
 pacman -Q cachyos-keyring cachyos-v3-mirrorlist

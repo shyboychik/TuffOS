@@ -1,0 +1,4 @@
+# CachyOS repository mirrorlist
+# Generated for TuffOS
+
+Server = https://mirror.cachyos.org/repo/$arch/$repo
